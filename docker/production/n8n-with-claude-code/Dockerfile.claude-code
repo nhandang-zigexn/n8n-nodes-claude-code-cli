@@ -13,8 +13,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install Claude Code CLI globally
 RUN npm install -g @anthropic-ai/claude-code
 
-# Create workspace directory
-WORKDIR /workspace
+# Create non-root user (required for --dangerously-skip-permissions)
+RUN useradd -m -u 1000 -s /bin/bash claude
+
+USER claude
+WORKDIR /home/claude/workspace
 
 # Healthcheck to verify Claude Code is installed and working
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
