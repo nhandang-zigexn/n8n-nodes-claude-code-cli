@@ -19,9 +19,15 @@ services:
       - N8N_HOST=0.0.0.0
       - N8N_PORT=5678
       - N8N_PROTOCOL=http
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       # Optional: Set your timezone
       # - GENERIC_TIMEZONE=Europe/Paris
       # - TZ=Europe/Paris
+      # Standup bot secrets
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - REDMINE_API_KEY=${REDMINE_API_KEY}
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL}
+      - SLACK_ALERTS_WEBHOOK_URL=${SLACK_ALERTS_WEBHOOK_URL}
     restart: unless-stopped
     depends_on:
       claude-code:
