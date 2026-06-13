@@ -1,0 +1,296 @@
+{
+  "name": "Daily Standup Generator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "11111111-1111-4111-a111-111111111111",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "public": false,
+        "options": {}
+      },
+      "id": "22222222-2222-4222-a222-222222222222",
+      "name": "Chat Trigger",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 520],
+      "webhookId": "bbbbbbbb-bbbb-4bbb-abbb-bbbbbbbbbbbb"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/ZIGExN/usedcar_v2/commits",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "since",
+              "value": "={{ $now.minus({days: 1}).toISO() }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer GITHUB_TOKEN_PLACEHOLDER"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.v3+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "33333333-3333-4333-a333-333333333333",
+      "name": "Fetch usedcar_v2 Commits",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/ZIGExN/usedcar_api/commits",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "since",
+              "value": "={{ $now.minus({days: 1}).toISO() }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer GITHUB_TOKEN_PLACEHOLDER"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.v3+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "44444444-4444-4444-a444-444444444444",
+      "name": "Fetch usedcar_api Commits",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://dev.zigexn.vn/issues.json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "assigned_to_id",
+              "value": "me"
+            },
+            {
+              "name": "updated_on",
+              "value": "={{ '>=' + $now.toFormat('yyyy-MM-dd') }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Redmine-API-Key",
+              "value": "REDMINE_API_KEY_PLACEHOLDER"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "55555555-5555-4555-a555-555555555555",
+      "name": "Fetch Redmine Issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const v2Items = $('Fetch usedcar_v2 Commits').all();\nconst apiItems = $('Fetch usedcar_api Commits').all();\nconst redmineItems = $input.all();\n\nconst seen = new Set();\nconst commits = [];\n\nfunction processCommits(items, repo) {\n  for (const item of items) {\n    const d = item.json;\n    const list = Array.isArray(d) ? d : [d];\n    for (const c of list) {\n      if (!c || !c.sha) continue;\n      if (seen.has(c.sha)) continue;\n      seen.add(c.sha);\n      const msg = c.commit && c.commit.message ? c.commit.message.split('\\n')[0] : '';\n      const auth = c.commit && c.commit.author ? c.commit.author.name : (c.author ? c.author.login : '');\n      commits.push({ repo, sha: c.sha.substring(0, 7), message: msg, author: auth });\n    }\n  }\n}\n\nprocessCommits(v2Items, 'usedcar_v2');\nprocessCommits(apiItems, 'usedcar_api');\n\nconst issues = [];\nfor (const item of redmineItems) {\n  const d = item.json;\n  for (const iss of (d.issues || [])) {\n    issues.push({ id: iss.id, subject: iss.subject || '', status: iss.status ? iss.status.name : 'Unknown' });\n  }\n}\n\nlet activity = '## GitHub Commits (Last 24h)\\n';\nfor (const c of commits) {\n  activity += '- [' + c.repo + '] ' + c.sha + ': ' + c.message + ' (' + c.author + ')\\n';\n}\nif (!commits.length) activity += '- No commits in the last 24h\\n';\n\nactivity += '\\n## Redmine Issues Assigned to Me (Updated Today)\\n';\nfor (const iss of issues) {\n  activity += '- #' + iss.id + ': ' + iss.subject + ' [' + iss.status + ']\\n';\n}\nif (!issues.length) activity += '- No Redmine issues updated today\\n';\n\nreturn [{ json: { activity } }];"
+      },
+      "id": "66666666-6666-4666-a666-666666666666",
+      "name": "Merge and Build Activity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "sessionId": "standup-nhandt",
+        "contextWindowLength": 10
+      },
+      "id": "77777777-7777-4777-a777-777777777777",
+      "name": "Window Buffer Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [1440, 520]
+    },
+    {
+      "parameters": {
+        "connectionMode": "local",
+        "operation": "executePrompt",
+        "prompt": "={{ 'Based on this activity, write a daily standup with Yesterday / Today / Blockers format. Be concise.\\n\\n' + $json.activity }}",
+        "model": "",
+        "permissionMode": "bypassPermissions",
+        "options": {}
+      },
+      "id": "88888888-8888-4888-a888-888888888888",
+      "name": "Claude Code CLI",
+      "type": "n8n-nodes-claude-code-cli.claudeCode",
+      "typeVersion": 1,
+      "position": [1440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "SLACK_WEBHOOK_URL_PLACEHOLDER",
+        "sendBody": true,
+        "contentType": "json",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "={{ $json.output }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "99999999-9999-4999-a999-999999999999",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1680, 300]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch usedcar_v2 Commits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch usedcar_v2 Commits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch usedcar_v2 Commits": {
+      "main": [
+        [
+          {
+            "node": "Fetch usedcar_api Commits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch usedcar_api Commits": {
+      "main": [
+        [
+          {
+            "node": "Fetch Redmine Issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Redmine Issues": {
+      "main": [
+        [
+          {
+            "node": "Merge and Build Activity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge and Build Activity": {
+      "main": [
+        [
+          {
+            "node": "Claude Code CLI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Claude Code CLI",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Code CLI": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "n8n-standup-workflow"
+  },
+  "id": "aaaaaaaa-aaaa-4aaa-baaa-aaaaaaaaaaaa",
+  "tags": []
+}
